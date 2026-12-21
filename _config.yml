@@ -1,0 +1,12 @@
+title: 小代的博客
+author: 小代
+language: zh-CN
+timezone: Asia/Shanghai
+url: https://xiaodai0512.github.io
+permalink: posts/:title/
+public_dir: docs
+theme: paper
+per_page: 0
+index_generator:
+  per_page: 0
+  order_by: -date

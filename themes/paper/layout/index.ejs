@@ -1,0 +1,4 @@
+<h1>文章</h1>
+<% page.posts.each(function(post){ %>
+<a class="row" href="<%= url_for(post.path) %>"><span><%= post.title %></span><time><%= date(post.date,'YYYY-MM-DD') %></time></a>
+<% }) %>
