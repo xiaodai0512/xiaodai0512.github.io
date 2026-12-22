@@ -1,4 +1,5 @@
 <h1><%= page.title %></h1>
 <time><%= date(page.date,'YYYY-MM-DD') %></time>
 <article><%- page.content %></article>
-<a href="/">← 全部文章</a>
+<a href="<%= page.kind === '随笔' ? '/notes/' : '/articles/' %>">← 全部<%= page.kind === '随笔' ? '随笔' : '文章' %></a>
+

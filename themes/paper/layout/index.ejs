@@ -1,4 +1,8 @@
-<h1>文章</h1>
-<% page.posts.each(function(post){ %>
+<h1><%= page.section || '最新发布' %></h1>
+<% const posts = site.posts.sort('date',-1).toArray().filter(post =>
+  !page.section || (post.kind === '随笔' ? '随笔' : '文章') === page.section);
+if(!posts.length){ %>
+<p>暂时还没有<%= page.section || '内容' %>。</p>
+<% } for(const post of posts){ %>
 <a class="row" href="<%= url_for(post.path) %>"><span><%= post.title %></span><time><%= date(post.date,'YYYY-MM-DD') %></time></a>
-<% }) %>
+<% } %>
