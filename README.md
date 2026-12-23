@@ -1,4 +1,4 @@
-# 小代的博客
+# xiaodai的博客
 
 在 source/_posts 下新建英文文件名的 Markdown 文件，例如 my-day.md。用 UTF-8 保存，内容示例为
 

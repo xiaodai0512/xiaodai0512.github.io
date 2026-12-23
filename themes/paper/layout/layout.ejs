@@ -22,10 +22,10 @@ nav{display:flex;gap:26px}
 nav a{font-size:16px;font-weight:500;padding:6px 0;border-bottom:2px solid transparent}
 nav a[aria-current]{color:#216954;border-color:currentColor;font-weight:700}
 @media(max-width:440px){header{flex-direction:column;align-items:flex-start;padding-bottom:12px}nav{gap:32px}}
-</style>
+.katex{display:inline-block;max-width:100%;overflow-x:auto;vertical-align:middle;padding:.2em 0}article h2{margin-top:2em}article code{white-space:normal}</style>
 <% const active = page.section || (is_post() ? (page.kind === '随笔' ? '随笔' : '文章') : '首页') %>
 <header>
-  <a href="/"><b>代</b><%= config.title %></a>
+  <a href="/"><b aria-hidden="true">x</b><%= config.title %></a>
   <nav aria-label="主导航">
     <% for (const [label, path] of [['首页','/'],['文章','/articles/'],['随笔','/notes/']]) { %>
       <a href="<%= path %>"<% if(active === label){ %> aria-current="<%= is_post() ? 'location' : 'page' %>"<% } %>><%= label %></a>

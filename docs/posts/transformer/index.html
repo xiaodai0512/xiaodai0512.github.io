@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Transformer · xiaodai的博客</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:0 6vw;max-width:calc(710px + 12vw);background:#faf9f5;color:#252c2a;font:17px/1.95 system-ui,"Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:16px}
+header{padding:48px 0 26px;border-bottom:1px solid #dadcd4}
+a{color:#216954;text-underline-offset:5px}
+header a,.row{color:inherit;text-decoration:none}
+header a{font-size:21px;font-weight:650;letter-spacing:1px}
+header b{display:inline-grid;place-items:center;color:white;background:#22654f;border-radius:9px;width:38px;height:38px;margin-right:12px;font: bold 24px serif;transform:rotate(-5deg)}
+time,footer,small{font:14px/1.8 system-ui;color:#646e67;font-variant-numeric:tabular-nums;flex:none}
+main{padding:64px 0;min-height:55vh}h1{font:700 clamp(28px,5vw,38px)/1.45 Georgia,"Songti SC",serif;margin:0 0 16px}
+.row{padding:21px 0;border-bottom:1px solid #dedfd8;font-size:19px}
+.row:hover,header a:hover{color:#216954}
+article{margin:38px 0}img{max-width:100%}pre,.highlight{overflow:auto;padding:12px;background:#eeefe9;margin:1em 0}blockquote{margin-left:0;border-left:3px solid #22654f;padding-left:18px}
+footer{padding:24px 0;border-top:1px solid #dadcd4}
+@media(max-width:540px){.row{display:block}time{display:block}main{padding:40px 0}header{padding-top:28px}}
+nav{display:flex;gap:26px}
+nav a{font-size:16px;font-weight:500;padding:6px 0;border-bottom:2px solid transparent}
+nav a[aria-current]{color:#216954;border-color:currentColor;font-weight:700}
+@media(max-width:440px){header{flex-direction:column;align-items:flex-start;padding-bottom:12px}nav{gap:32px}}
+.katex{display:inline-block;max-width:100%;overflow-x:auto;vertical-align:middle;padding:.2em 0}article h2{margin-top:2em}article code{white-space:normal}</style>
+
+<header>
+  <a href="/"><b aria-hidden="true">x</b>xiaodai的博客</a>
+  <nav aria-label="主导航">
+    
+      <a href="/">首页</a>
+    
+      <a href="/articles/">文章</a>
+    
+      <a href="/notes/" aria-current="location">随笔</a>
+    
+  </nav>
+</header>
+<main><h1>Transformer</h1>
+<time>2026-12-23</time>
+<article><h2 id="基础概念"><a href="#基础概念" class="headerlink" title="基础概念"></a>基础概念</h2><p>编码器不断理解输入的句子，解码器根据编码器的理解和已经解出来的内容预测下一个token</p>
+<h2 id="编码器"><a href="#编码器" class="headerlink" title="编码器"></a>编码器</h2><p>Inputs -&gt; Tokenization 分词，得到一组token[]张量。</p>
+<p>Inputs Embedding 它会将Token ID 转化为模型能够处理的向量，最后将整个张量乘上一个<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msqrt><msub><mi>d</mi><mrow><mi>m</mi><mi>o</mi><mi>d</mi><mi>e</mi><mi>l</mi></mrow></msub></msqrt></mrow><annotation encoding="application/x-tex">\sqrt{d_{model}}</annotation></semantics></math></span>，张量变化: <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false">(</mo><mi>L</mi><mo stretchy="false">)</mo><mo>−</mo><mo>&gt;</mo><mo stretchy="false">(</mo><mi>L</mi><mo separator="true">,</mo><msub><mi>d</mi><mrow><mi>m</mi><mi>o</mi><mi>d</mi><mi>e</mi><mi>l</mi></mrow></msub><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">(L) -&gt; (L, d_{model})</annotation></semantics></math></span></p>
+<p>Positional Encoding 位置编码 模型为了能够区分位置关系，采用正弦和余弦编码：<br>选择一组Token对，其位置编码为pos，i为token对的编号，维护PE位置矩阵为<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>P</mi><msub><mi>E</mi><mrow><mo stretchy="false">(</mo><mi>p</mi><mi>o</mi><mi>s</mi><mo separator="true">,</mo><mn>2</mn><mi>i</mi><mo stretchy="false">)</mo></mrow></msub><mo>=</mo><mi>s</mi><mi>i</mi><mi>n</mi><mo stretchy="false">(</mo><mfrac><mrow><mi>p</mi><mi>o</mi><mi>s</mi></mrow><msup><mn>10000</mn><mrow><mn>2</mn><mi>i</mi><mi mathvariant="normal">/</mi><msub><mi>d</mi><mrow><mi>m</mi><mi>o</mi><mi>d</mi><mi>e</mi><mi>l</mi></mrow></msub></mrow></msup></mfrac><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">PE_{(pos, 2i)} = sin(\frac{pos}{10000^{2i/d_{model}}})</annotation></semantics></math></span>, <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>P</mi><msub><mi>E</mi><mrow><mo stretchy="false">(</mo><mi>p</mi><mi>o</mi><mi>s</mi><mo separator="true">,</mo><mn>2</mn><mi>i</mi><mo>+</mo><mn>1</mn><mo stretchy="false">)</mo></mrow></msub><mo>=</mo><mi>c</mi><mi>o</mi><mi>s</mi><mo stretchy="false">(</mo><mfrac><mrow><mi>p</mi><mi>o</mi><mi>s</mi></mrow><msup><mn>10000</mn><mrow><mn>2</mn><mi>i</mi><mi mathvariant="normal">/</mi><msub><mi>d</mi><mrow><mi>m</mi><mi>o</mi><mi>d</mi><mi>e</mi><mi>l</mi></mrow></msub></mrow></msup></mfrac><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">PE_{(pos, 2i + 1)} = cos(\frac{pos}{10000^{2i/d_{model}}})</annotation></semantics></math></span>。最后将Embedding处理后的<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>=</mo><mi>X</mi><mo>+</mo><mi>P</mi><mi>E</mi></mrow><annotation encoding="application/x-tex">X=X+PE</annotation></semantics></math></span>，张量规模不变。</p>
+<p><code>CS336里面讲到的RoPE就是这个位置编码的一个变体</code></p>
+<p>Multi-Head Attention 多头注意力 现在有了经过前面转化得到的输入量，准备<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>W</mi><mi>Q</mi></msub></mrow><annotation encoding="application/x-tex">W_Q</annotation></semantics></math></span>, <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>W</mi><mi>K</mi></msub></mrow><annotation encoding="application/x-tex">W_K</annotation></semantics></math></span>, <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>W</mi><mi>V</mi></msub></mrow><annotation encoding="application/x-tex">W_V</annotation></semantics></math></span>三个可训练的权重矩阵，规模为<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false">(</mo><msub><mi>d</mi><mrow><mi>m</mi><mi>o</mi><mi>d</mi><mi>e</mi><mi>l</mi></mrow></msub><mo separator="true">,</mo><msub><mi>d</mi><mrow><mi>q</mi><mi mathvariant="normal">/</mi><mi>k</mi><mi mathvariant="normal">/</mi><mi>v</mi></mrow></msub><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">(d_{model}, d_{q/k/v})</annotation></semantics></math></span>，后者相等。并有<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Q</mi><mo>=</mo><mi>X</mi><msub><mi>W</mi><mi>Q</mi></msub><mo separator="true">,</mo><mi>K</mi><mo separator="true">,</mo><mi>V</mi></mrow><annotation encoding="application/x-tex">Q=X W_Q, K,V</annotation></semantics></math></span>同理。张量形式为(L, d_q)。对于每一个注意力头，计算一次注意力函数，得到一组张量规模为(L, d_q)的注意力分数。</p>
+<p>实际模型中有h个不同的权重矩阵，会得到h组不同的注意力分数，然后拼接:<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>H</mi><mo>=</mo><mi>C</mi><mi>o</mi><mi>n</mi><mi>c</mi><mi>a</mi><mi>t</mi><mo stretchy="false">(</mo><mi>h</mi><mi>e</mi><mi>a</mi><msub><mi>d</mi><mn>1</mn></msub><mo separator="true">,</mo><mi>h</mi><mi>e</mi><mi>a</mi><msub><mi>d</mi><mn>2</mn></msub><mo separator="true">,</mo><mi mathvariant="normal">.</mi><mi mathvariant="normal">.</mi><mi mathvariant="normal">.</mi><mo separator="true">,</mo><mi>h</mi><mi>e</mi><mi>a</mi><msub><mi>d</mi><mi>h</mi></msub><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">H=Concat(head_1, head_2, ..., head_h)</annotation></semantics></math></span>，张量规模<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false">(</mo><mi>L</mi><mo separator="true">,</mo><mi>h</mi><msub><mi>d</mi><mi>q</mi></msub><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">(L, hd_q)</annotation></semantics></math></span>，最后再用一个输出投影矩阵<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>W</mi><mi>O</mi></msub></mrow><annotation encoding="application/x-tex">W_O</annotation></semantics></math></span>,得到<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mi>H</mi><mi>A</mi><mo stretchy="false">(</mo><mi>X</mi><mo stretchy="false">)</mo><mo>=</mo><mi>H</mi><msub><mi>W</mi><mi>O</mi></msub></mrow><annotation encoding="application/x-tex">MHA(X)=HW_O</annotation></semantics></math></span>。</p>
+<p>Add &amp; Norm 残差与归一化 残差用的是将原始数据与Attention计算数据相加<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Y</mi><mo>=</mo><mi>X</mi><mo>+</mo><mi>M</mi><mi>H</mi><mi>A</mi><mo stretchy="false">(</mo><mi>X</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">Y=X+MHA(X)</annotation></semantics></math></span>。</p>
+<p>归一化是<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>L</mi><mi>a</mi><mi>y</mi><mi>e</mi><mi>r</mi><mi>N</mi><mi>o</mi><mi>r</mi><mi>m</mi><mo stretchy="false">(</mo><mi>y</mi><mo stretchy="false">)</mo><mo>=</mo><mi>γ</mi><mrow></mrow><mfrac><mrow><mi>y</mi><mo>−</mo><mi>μ</mi></mrow><msqrt><mrow><mi>σ</mi><msup><mrow></mrow><mn>2</mn></msup><mo>+</mo><mi>ϵ</mi></mrow></msqrt></mfrac><mo>+</mo><mi>β</mi><mrow></mrow></mrow><annotation encoding="application/x-tex">LayerNorm(y)=\gamma{} \frac{y-\mu}{\sqrt{\sigma{}^2 + \epsilon}} + \beta{}</annotation></semantics></math></span>，<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>γ</mi><mo separator="true">,</mo><mi>β</mi></mrow><annotation encoding="application/x-tex">\gamma, \beta</annotation></semantics></math></span>是可训练的缩放&#x2F;偏移参数，而<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ϵ</mi></mrow><annotation encoding="application/x-tex">\epsilon</annotation></semantics></math></span>是防止除以零的保护小参数</p>
+<p><code>现在倒是基本上用的是Pre-Norm了，将层归一化提到了残差的外面</code></p>
+<p>Feed Forward 套了层神经网络，升维 -&gt; 激活 -&gt; 降维</p>
+<h2 id="解码器"><a href="#解码器" class="headerlink" title="解码器"></a>解码器</h2><p>是自回归生成</p>
+<p>Outputs 分词，但是之前已经生成的内容，初始为&lt;BOS&gt;</p>
+<p>Masked Multi-Head Attention 把尚未得知的部分加上一个负无穷。</p>
+<p>Multi-Head Attention&#x2F;Cross Attention K与V从编码器最终提供的数据计算结果，Q从解码器提供的数据计算。</p>
+<p>Linear + Softmax 输出层 前边套了一个权重矩阵，将得到的张量转化为对各token的输出分数，softmax转化为概率。</p>
+<h2 id="注意力函数"><a href="#注意力函数" class="headerlink" title="注意力函数"></a>注意力函数</h2><p>什么是注意力函数：将一个查询Query和一组键值对（Key, Value）映射为一组输出。查询、键、值和输出都是向量。输出是各项的加权和，我们取：<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mi>t</mi><mi>t</mi><mi>e</mi><mi>n</mi><mi>t</mi><mi>i</mi><mi>o</mi><mi>n</mi><mo stretchy="false">(</mo><mi>Q</mi><mo separator="true">,</mo><mi>K</mi><mo separator="true">,</mo><mi>V</mi><mo stretchy="false">)</mo><mo>=</mo><mi>s</mi><mi>o</mi><mi>f</mi><mi>t</mi><mi>m</mi><mi>a</mi><mi>x</mi><mo stretchy="false">(</mo><mfrac><mrow><mi>Q</mi><msup><mi>K</mi><mi>T</mi></msup></mrow><msqrt><msub><mi>d</mi><mi>k</mi></msub></msqrt></mfrac><mo stretchy="false">)</mo><mi>V</mi></mrow><annotation encoding="application/x-tex">Attention(Q,K,V) = softmax(\frac{QK^T}{\sqrt{d_k}})V</annotation></semantics></math></span>，<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msqrt><msub><mi>d</mi><mi>k</mi></msub></msqrt></mrow><annotation encoding="application/x-tex">\sqrt{d_k}</annotation></semantics></math></span>也是防止softmax梯度爆炸的一个优化项</p>
+<h2 id="一些有趣的推演"><a href="#一些有趣的推演" class="headerlink" title="一些有趣的推演"></a>一些有趣的推演</h2><p>暂略</p>
+</article>
+<a href="/notes/">← 全部随笔</a>
+
+</main>
+<footer>© xiaodai</footer>
+</html>
+
