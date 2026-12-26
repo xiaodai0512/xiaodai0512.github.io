@@ -1,0 +1,703 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CS336 笔记·未整理 · xiaodai的博客</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:0 6vw;max-width:calc(710px + 12vw);background:#faf9f5;color:#252c2a;font:17px/1.95 system-ui,"Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:16px}
+header{padding:48px 0 26px;border-bottom:1px solid #dadcd4}
+a{color:#216954;text-underline-offset:5px}
+header a,.row{color:inherit;text-decoration:none}
+header a{font-size:21px;font-weight:650;letter-spacing:1px}
+header b{display:inline-grid;place-items:center;color:white;background:#22654f;border-radius:9px;width:38px;height:38px;margin-right:12px;font: bold 24px serif;transform:rotate(-5deg)}
+time,footer,small{font:14px/1.8 system-ui;color:#646e67;font-variant-numeric:tabular-nums;flex:none}
+main{padding:64px 0;min-height:55vh}h1{font:700 clamp(28px,5vw,38px)/1.45 Georgia,"Songti SC",serif;margin:0 0 16px}
+.row{padding:21px 0;border-bottom:1px solid #dedfd8;font-size:19px}
+.row:hover,header a:hover{color:#216954}
+article{margin:38px 0}img{max-width:100%}pre,.highlight{overflow:auto;padding:12px;background:#eeefe9;margin:1em 0}blockquote{margin-left:0;border-left:3px solid #22654f;padding-left:18px}
+footer{padding:24px 0;border-top:1px solid #dadcd4}
+@media(max-width:540px){.row{display:block}time{display:block}main{padding:40px 0}header{padding-top:28px}}
+nav{display:flex;gap:26px}
+nav a{font-size:16px;font-weight:500;padding:6px 0;border-bottom:2px solid transparent}
+nav a[aria-current]{color:#216954;border-color:currentColor;font-weight:700}
+@media(max-width:440px){header{flex-direction:column;align-items:flex-start;padding-bottom:12px}nav{gap:32px}}
+.katex{display:inline-block;max-width:100%;overflow-x:auto;vertical-align:middle;padding:.2em 0}article h2{margin-top:2em}article code{white-space:normal}</style>
+
+<header>
+  <a href="/"><b aria-hidden="true">x</b>xiaodai的博客</a>
+  <nav aria-label="主导航">
+    
+      <a href="/">首页</a>
+    
+      <a href="/articles/">文章</a>
+    
+      <a href="/notes/" aria-current="location">随笔</a>
+    
+  </nav>
+</header>
+<main><h1>CS336 笔记·未整理</h1>
+<time>2026-12-26</time>
+<article><h2 id="概括"><a href="#概括" class="headerlink" title="概括"></a>概括</h2><p>小规模下和大规模下完全不同</p>
+<p>Mechanics<br>Mindset<br>Intuitions</p>
+<h2 id="分词器"><a href="#分词器" class="headerlink" title="分词器"></a>分词器</h2><p>预训练前，需要进行将原文本转化为token的转化表，以下几种都是不太好的方案：</p>
+<ol>
+<li>固定位数表示字节，会有陌生的token</li>
+<li>固定Unicode编码，会有未定义词语，压缩比只有1</li>
+<li>按照分节符切割，转化表无穷大。</li>
+</ol>
+<p>Pyte Pair Encoding BPE 字节对编码，数据驱动</p>
+<p>常见的词语视为一个token，罕见的视为多个token组合</p>
+<p>语料库-&gt;长序列、字节序列-&gt;不断合并最频繁出现的token对</p>
+<h2 id="资源核算-resource-accounting"><a href="#资源核算-resource-accounting" class="headerlink" title="资源核算 resource accounting"></a>资源核算 resource accounting</h2><p>有限资源下做成最好模型，最大化计算效率</p>
+<p>float32 32位 4字节 有点大</p>
+<p>bfloat16 指数范围更大，尾数范围更小，折中</p>
+<p>float16 容易下溢 上溢</p>
+<p>混合精度训练</p>
+<p>bf16 -&gt; 参数，激活值，梯度</p>
+<p>fp32 -&gt; 优化器状态</p>
+<p>einops: </p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">einsum: z = einsum(x, y, &quot;... seq1 hidden, ... seq2 hidden, ... seq1 seq2&quot;) # 形象化表示计算过程</span><br><span class="line">reduce: y = einsum(x, &quot;... hidden -&gt; ...&quot;, &quot;sum&quot;) # 形象化按照某个维度求和</span><br><span class="line">rearrange: x = rearrange(x, &quot;.. (heads hidden1) -&gt; ... heads hidden1&quot;, heads=2) # 重新规划维度形状</span><br></pre></td></tr></table></figure>
+
+<p>衡量计算成本的指标：flops（浮点运算次数&#x2F;每秒浮点运算次数）这里指的是前者</p>
+<p>矩阵乘法(B,D) * (D, K) FLOPs &#x3D; 2 * B * D * K ~ 2 (#tokensy)</p>
+<p>Model Flops utilization (MFU) 实际FLOPs &#x2F; 承诺FLOPs</p>
+<p>实际运行时，内存会用计算中心计算，因此会受到硬件的速度影响。</p>
+<p>若通讯时间&gt;计算时间，通讯受限&#x2F;计算受限同理</p>
+<p>算术强度：每传输一个字节，加速器能做多少工作？ 每秒计算Flops &#x2F; 每秒传输Flops</p>
+<p>比如说，前向传播+反向传播 6ND</p>
+<ol>
+<li>前向 计算矩阵乘法，三个维度相乘，2ND</li>
+<li>反向 矩阵乘法有两个变量都需要链式计算梯度，4ND</li>
+<li>共计 6ND</li>
+</ol>
+<p>节省内存的方法：</p>
+<ol>
+<li>把数据分成小批次，然后将计算的梯度累加，期间不清零梯度</li>
+<li>训练和推理时，需要储存当前层的激活，会造成2BDL的占用。激活检查点：前向时，只保留一部分层的激活，反向时，再从上一个检查点开始重新算出缺失激活</li>
+</ol>
+<h2 id="架构"><a href="#架构" class="headerlink" title="架构"></a>架构</h2><p>部分Transformer 系统角度简化问题 丢掉了正则化和偏置，还将层归一化放在了残差流外面</p>
+<p>激活函数：ReGLU门控单元 (Relu(xW1) * xV) * W2</p>
+<p>非线性加门控能在计算成本不高的情况下产生稳定收益。</p>
+<p>Transformer块并行化？深度少了一半，并行带来的收益抵不上模型损失的深度。</p>
+<p>最近的RMSNorm(均方根归一化)也在替代层归一化，减少了均值的计算，结果却差不多。</p>
+<p>把位置编码放进Transformer有很多种，但注意力不会正常获取位置编码信息。</p>
+<ol>
+<li>位置编码正弦余弦</li>
+<li>位置编码绝对值</li>
+<li>位置编码相对位置</li>
+</ol>
+<p>RoPE: 不关心任何词的绝对位置，而是应该得知相对位置： <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>&lt;</mo><mi>f</mi><mo stretchy="false">(</mo><mi>x</mi><mo separator="true">,</mo><mi>i</mi><mo stretchy="false">)</mo><mo separator="true">,</mo><mi>f</mi><mo stretchy="false">(</mo><mi>y</mi><mo separator="true">,</mo><mi>j</mi><mo stretchy="false">)</mo><mo>&gt;</mo><mo>=</mo><mi>g</mi><mo stretchy="false">(</mo><mi>x</mi><mo separator="true">,</mo><mi>y</mi><mo separator="true">,</mo><mi>i</mi><mo>−</mo><mi>j</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">&lt;f(x,i), f(y, j)&gt; = g(x,y,i - j)</annotation></semantics></math></span></p>
+<p><code>将文本旋转某个角度[xcos, xsin]，旋转不改变内积，但获得了位置的信息</code></p>
+<p>实现 <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>f</mi><mrow><mi>q</mi><mo separator="true">,</mo><mi>k</mi></mrow></msub><mo stretchy="false">(</mo><msub><mi>x</mi><mi>m</mi></msub><mo separator="true">,</mo><mi>m</mi><mo stretchy="false">)</mo><mo>=</mo><msubsup><mi>R</mi><mrow><mi mathvariant="normal">Θ</mi><mrow></mrow><mo separator="true">,</mo><mi>m</mi></mrow><mi>d</mi></msubsup><msub><mi>W</mi><mrow><mi>q</mi><mo separator="true">,</mo><mi>k</mi></mrow></msub><msub><mi>x</mi><mi>m</mi></msub></mrow><annotation encoding="application/x-tex">f_{q,k}(x_m, m) = R_{\Theta{},m}^d W_{q,k} x_m</annotation></semantics></math></span>, <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msubsup><mi>R</mi><mrow><mi mathvariant="normal">Θ</mi><mrow></mrow><mo separator="true">,</mo><mi>m</mi></mrow><mi>d</mi></msubsup></mrow><annotation encoding="application/x-tex">R_{\Theta{},m}^d</annotation></semantics></math></span>为旋转矩阵的稀疏组合，两个为一组，旋转<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>θ</mi><msub><mrow></mrow><mi>i</mi></msub></mrow><annotation encoding="application/x-tex">\theta{}_i</annotation></semantics></math></span></p>
+<p>超参数</p>
+<ol>
+<li>前馈层输出维度的规模和模型维度之间的比例应该是4倍，神秘的经验法则，不过门控需要是8&#x2F;3倍（添加了一个参数矩阵，所以需要缩小）。</li>
+<li>如果Transformer有多头注意力，头维度总和要与单头的维度保持一致。</li>
+<li>长宽比约为100左右</li>
+<li>词源表大小，多语言&#x2F;单语言目标不同</li>
+</ol>
+<p>在数据&gt;&gt;算力的情况下，每个语料基本只会过一遍，那么dropout和weight decay还有什么用呢：</p>
+<ol>
+<li>dropout 随机失活</li>
+<li>weight decay 权重衰减</li>
+</ol>
+<p>稳定性</p>
+<ol>
+<li>softmax 本身有指数，且有两个数的相除，可能会影响稳定性，z-loss可以稳定softmax。 Z_loss指的是给损失函数加入<br><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>L</mi><mi>z</mi></msub><mo>=</mo><mi>λ</mi><mrow></mrow><mo stretchy="false">(</mo><mi>l</mi><mi>o</mi><mi>g</mi><mi>Z</mi><msup><mo stretchy="false">)</mo><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">L_z= \lambda{} (log Z)^2</annotation></semantics></math></span>的项，Z为softmax分母</li>
+<li>QK norm 在Q和K进入softmax之前做一次归一化</li>
+<li>logit soft-capping 对于softmax做软封顶</li>
+</ol>
+<p>对注意力做的干预</p>
+<ol>
+<li>MQA 多查询注意力 所有头之间共享K与V，算术强度大幅提升，代价是相当多的表达能力；GQA 可以控制特定数量的头共享K和V，可以权衡耗时和算术强度。</li>
+<li>滑动窗口 每个token只获取附近一定数量的token，远处的信息通过逐层传递的方式获取</li>
+<li>KV cache</li>
+</ol>
+<h2 id="优化发展-注意力替代-混合专家模型MoE"><a href="#优化发展-注意力替代-混合专家模型MoE" class="headerlink" title="优化发展 注意力替代 &#x2F; 混合专家模型MoE"></a>优化发展 注意力替代 &#x2F; 混合专家模型MoE</h2><p>针对注意力选择 &#x2F; MLP</p>
+<h3 id="注意力选择"><a href="#注意力选择" class="headerlink" title="注意力选择"></a>注意力选择</h3><p>Attention成本是 <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>8</mn><mi>B</mi><mi>n</mi><msup><mi>d</mi><mn>2</mn></msup><mo>+</mo><mn>4</mn><mi>B</mi><msup><mi>n</mi><mn>2</mn></msup><mi>d</mi></mrow><annotation encoding="application/x-tex">8Bnd^2 + 4Bn^2d</annotation></semantics></math></span></p>
+<p>Feed-forward成本是 <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>16</mn><mi>B</mi><mi>n</mi><msup><mi>d</mi><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">16Bnd^2</annotation></semantics></math></span></p>
+<p>很容易注意到，Attention含有n的二次项，和上下文之间平方关系。</p>
+<p>一个节省的方式是局部注意力，每特定步看一眼全局，其他全部只看局部。</p>
+<p>另一部分是系统层次上的优化，比如FlashAttention，常数层次上的优化。</p>
+<p>线性注意力 去掉注意力中的Softmax非线性项，然后就可以稠密&#x2F;稀疏形式训练，并减小计算量：<br><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false">(</mo><mi>Q</mi><msup><mi>K</mi><mi>T</mi></msup><mo stretchy="false">)</mo><mi>V</mi><mo>=</mo><mi>Q</mi><mo stretchy="false">(</mo><msup><mi>K</mi><mi>T</mi></msup><mi>V</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">(QK^T)V=Q(K^TV)</annotation></semantics></math></span>，后者少了一个n项，成功省掉了上下文的次方项。<br><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>S</mi><mi>t</mi></msub><mo>=</mo><msub><mi>S</mi><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>+</mo><msub><mi>k</mi><mi>t</mi></msub><msubsup><mi>v</mi><mi>t</mi><mi>T</mi></msubsup><mtext> </mtext><mi>a</mi><mi>n</mi><mi>d</mi><mtext> </mtext><msub><mi>y</mi><mi>t</mi></msub><mo>=</mo><msubsup><mi>q</mi><mi>t</mi><mi>T</mi></msubsup><msub><mi>S</mi><mi>t</mi></msub></mrow><annotation encoding="application/x-tex">S_t=S_{t-1}+k_tv_t^T \ and \ y_t=q_t^TS_t</annotation></semantics></math></span>，可以离散式表示，有点像增量</p>
+<p>经典结构Minimax M1  用了7-linear-1-full结构</p>
+<p>Mamba-2 线性注意力改进： <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>S</mi><mi>t</mi></msub><mo>=</mo><mi>γ</mi><msub><mrow></mrow><mi>t</mi></msub><msub><mi>S</mi><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>+</mo><msub><mi>k</mi><mi>t</mi></msub><msubsup><mi>v</mi><mi>t</mi><mi>T</mi></msubsup><mtext> </mtext><mi>a</mi><mi>n</mi><mi>d</mi><mtext> </mtext><msub><mi>y</mi><mi>t</mi></msub><mo>=</mo><msubsup><mi>q</mi><mi>t</mi><mi>T</mi></msubsup><msub><mi>S</mi><mi>t</mi></msub><mo>+</mo><msubsup><mi>v</mi><mi>t</mi><mi>T</mi></msubsup><mi>D</mi><mtext> </mtext><mi>w</mi><mi>i</mi><mi>t</mi><mi>h</mi><mtext> </mtext><mi>γ</mi><msub><mrow></mrow><mi>t</mi></msub><mo>=</mo><mi>f</mi><mo stretchy="false">(</mo><msub><mi>x</mi><mi>t</mi></msub><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">S_t=\gamma{}_tS_{t-1}+k_tv_t^T \ and \ y_t=q_t^TS_t + v_t^TD \ with \ \gamma{}_t = f(x_t)</annotation></semantics></math></span>，在类似残差那里加了个门控，或者说是逐渐遗忘过去的参数</p>
+<p>Gated delta-net <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>S</mi><mi>t</mi></msub><mo>=</mo><mi>γ</mi><msub><mrow></mrow><mi>t</mi></msub><mo stretchy="false">(</mo><mi>I</mi><mo>−</mo><mi>β</mi><msub><mrow></mrow><mi>t</mi></msub><msub><mi>k</mi><mi>t</mi></msub><msubsup><mi>k</mi><mi>t</mi><mi>T</mi></msubsup><mo stretchy="false">)</mo><msub><mi>S</mi><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>+</mo><mi>β</mi><msub><mrow></mrow><mi>t</mi></msub><msub><mi>k</mi><mi>t</mi></msub><msubsup><mi>v</mi><mi>t</mi><mi>T</mi></msubsup><mtext> </mtext><mi>a</mi><mi>n</mi><mi>d</mi><mtext> </mtext><msub><mi>y</mi><mi>t</mi></msub><mo>=</mo><msubsup><mi>q</mi><mi>t</mi><mi>T</mi></msubsup><msub><mi>S</mi><mi>t</mi></msub><mtext> </mtext><mi>w</mi><mi>i</mi><mi>t</mi><mi>h</mi><mtext> </mtext><mi>γ</mi><msub><mrow></mrow><mi>t</mi></msub><mo>=</mo><mi>f</mi><mo stretchy="false">(</mo><msub><mi>x</mi><mi>t</mi></msub><mo stretchy="false">)</mo><mo separator="true">,</mo><mi>β</mi><msub><mrow></mrow><mi>t</mi></msub><mo>=</mo><mi>f</mi><mo stretchy="false">(</mo><msub><mi>x</mi><mi>t</mi></msub><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">S_t=\gamma{}_t(I - \beta{}_tk_tk_t^T)S_{t-1}+\beta{}_tk_tv_t^T \ and \ y_t=q_t^TS_t \ with \ \gamma{}_t = f(x_t), \beta{}_t = f(x_t)</annotation></semantics></math></span>，这个就是允许改变过去的部分参数<br>Qwen 3.5&#x2F;Next 用了3-1 GDN&#x2F;Attention 的组成</p>
+<p>deepseek attention(DSA): 构造一个轻量的索引器，挑选上下文中的一个子集，在这个子集中做完成的注意力</p>
+<h3 id="MoE混合模型"><a href="#MoE混合模型" class="headerlink" title="MoE混合模型"></a>MoE混合模型</h3><p>MoE FFW -&gt; FFW1 FFW2 … 可以根据一个函数来安排具体使用的FFW</p>
+<p>同时提供了一个并行的方式: MoE里面天然存在并行的FFW，可以执行专家并行</p>
+<p>有的甚至将注意力也试着切分，但看样子似乎没有什么结果。</p>
+<ol>
+<li>如何决定token去哪些专家FFW “top k”问题</li>
+</ol>
+<ul>
+<li>token选择专家</li>
+<li>专家选择token</li>
+<li>路由算法全局规划<ul>
+<li>switch Transformer 路由器本身进行一次内积，最接近的专家会被选中</li>
+<li>（直接拿输入做个hash，然后分发到不同的FFW就行，🤔）</li>
+<li>强化学习去训练这个路由器</li>
+<li>设计一个线性分配问题，全局算出token分配FFW的分数，然后计算分配的最优解</li>
+<li>Top-K 路由机制</li>
+</ul>
+</li>
+</ul>
+<p><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msubsup><mi>h</mi><mi>t</mi><mi>l</mi></msubsup><mo>=</mo><munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>N</mi></munderover><mrow><mo fence="true">(</mo><msub><mi>g</mi><mrow><mi>i</mi><mo separator="true">,</mo><mi>t</mi></mrow></msub><mtext> </mtext><msub><mrow><mi mathvariant="normal">F</mi><mi mathvariant="normal">F</mi><mi mathvariant="normal">N</mi></mrow><mi>i</mi></msub><mo stretchy="false">(</mo><msubsup><mi>u</mi><mi>t</mi><mi>l</mi></msubsup><mo stretchy="false">)</mo><mo fence="true">)</mo></mrow><mo>+</mo><msubsup><mi>u</mi><mi>t</mi><mi>l</mi></msubsup></mrow><annotation encoding="application/x-tex">  h_t^l=\sum_{i=1}^N \left(g_{i,t}\,\mathrm{FFN}_i(u_t^l)\right)+u_t^l</annotation></semantics></math></span></p>
+<p><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>g</mi><mrow><mi>i</mi><mo separator="true">,</mo><mi>t</mi></mrow></msub><mo>=</mo><mrow><mo fence="true">{</mo><mtable rowspacing="0.36em" columnalign="left left" columnspacing="1em"><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><mrow><msub><mi>s</mi><mrow><mi>i</mi><mo separator="true">,</mo><mi>t</mi></mrow></msub><mo separator="true">,</mo></mrow></mstyle></mtd><mtd><mstyle scriptlevel="0" displaystyle="false"><mrow><msub><mi>s</mi><mrow><mi>i</mi><mo separator="true">,</mo><mi>t</mi></mrow></msub><mo>∈</mo><mi mathvariant="normal">TopK</mi><mo>⁡</mo><mo fence="true" stretchy="true" minsize="1.2em" maxsize="1.2em">(</mo><mo stretchy="false">{</mo><msub><mi>s</mi><mrow><mi>j</mi><mo separator="true">,</mo><mi>t</mi></mrow></msub><mo>∣</mo><mn>1</mn><mo>≤</mo><mi>j</mi><mo>≤</mo><mi>N</mi><mo stretchy="false">}</mo><mo separator="true">,</mo><mi>K</mi><mo fence="true" stretchy="true" minsize="1.2em" maxsize="1.2em">)</mo></mrow></mstyle></mtd></mtr><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><mrow><mn>0</mn><mo separator="true">,</mo></mrow></mstyle></mtd><mtd><mstyle scriptlevel="0" displaystyle="false"><mtext>otherwise</mtext></mstyle></mtd></mtr></mtable></mrow></mrow><annotation encoding="application/x-tex">  g_{i,t}=
+  \begin{cases}
+  s_{i,t}, &amp; s_{i,t}\in \operatorname{TopK}\bigl(\{s_{j,t}\mid 1\le j\le N\},K\bigr)\\
+  0, &amp; \text{otherwise}
+  \end{cases}</annotation></semantics></math></span></p>
+<p><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>s</mi><mrow><mi>i</mi><mo separator="true">,</mo><mi>t</mi></mrow></msub><mo>=</mo><mi>S</mi><mi>o</mi><mi>f</mi><mi>t</mi><mi>m</mi><mi>a</mi><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false">(</mo><msubsup><mi>u</mi><mi>t</mi><msup><mi>l</mi><mi>T</mi></msup></msubsup><msubsup><mi>e</mi><mi>i</mi><mi>l</mi></msubsup><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">  s_{i,t} = Softmax_i(u_t^{l^T}e_i^l)</annotation></semantics></math></span></p>
+<ul>
+<li>Deepseek 优化：将专家分成了更小的块，然后采用了一个Shared Expert来处理某些具有共同性的建模，该E会绕过路由算法，必定执行累加</li>
+</ul>
+<ol start="2">
+<li>MoEs训练</li>
+</ol>
+<ul>
+<li><p>挑战: 稀疏的选择专家，门控决策不可微，看不到本可以选的其他专家</p>
+</li>
+<li><p>解决方案：</p>
+<ul>
+<li>强化学习优化</li>
+<li>随机扰动</li>
+<li>奇怪的”启发式学习”</li>
+</ul>
+<p> 随机近似：训练时不做硬性决策。会在训练时加入一定噪声，这会打破平局，有利于那个更优的模型参数训练</p>
+<p> 专家饥饿问题：强者恒强，产生决策黑洞。解决方法：加入损失函数：<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>l</mi><mi>o</mi><mi>s</mi><mi>s</mi><mo>=</mo><mi>α</mi><mrow></mrow><mo separator="true">⋅</mo><mi>N</mi><mo separator="true">⋅</mo><mi mathvariant="normal">Σ</mi><msubsup><mrow></mrow><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>N</mi></msubsup><msub><mi>f</mi><mi>i</mi></msub><mo separator="true">⋅</mo><msub><mi>P</mi><mi>i</mi></msub></mrow><annotation encoding="application/x-tex">loss = \alpha{} · N · \Sigma{}_{i=1}^N f_i · P_i </annotation></semantics></math></span></p>
+<p> deepseek v3的时候，给专家加了一个偏置项，用一种在线学习的技巧来平衡专家，进而去掉了部分损失函数</p>
+</li>
+</ul>
+<p>新的思路 Nemotron 3 路由专家传过去会产生通信开销，希望传到路由专家的向量是低维的，可以先把残差降维投影，在做发送激活值的集合通信</p>
+<p>升级复用：将训练好的稠密模型，实例化成MoE，训练这个模型，由于输入在MLP中带有随机性，就真的会得出MoE</p>
+<h2 id="系统"><a href="#系统" class="headerlink" title="系统"></a>系统</h2><h3 id="GPU-入门介绍"><a href="#GPU-入门介绍" class="headerlink" title="GPU 入门介绍"></a>GPU 入门介绍</h3><p>时钟优化 dennard缩放，2000年左右就基本到头了</p>
+<p>GPU：让更多单元共同并行执行。吞吐量很大，利用很多小型计算单元串在一起。</p>
+<p>基本单元：流式多处理器SM，带有可以加速计算的子组件。内部有流式处理器，可以并行不同线程</p>
+<p>共享内存 - L1寄存器 - L2寄存器 - 全局内存，访问速度逐渐降低</p>
+<p>新的硬件专门设计了可以用来矩阵乘法的部分，但内存逐渐需要优化。</p>
+<h3 id="Skill-of-GPU"><a href="#Skill-of-GPU" class="headerlink" title="Skill of GPU"></a>Skill of GPU</h3><ol>
+<li>control divergence  GPU对于if-else的处理是会先跑完两种可能，然后按照条件决定某一部分不起作用，所以尽量不要写</li>
+<li>low precision computation  fp32 -&gt; fp16  同样是1read()+1write()，前者需要8字节&#x2F;flop，后者只需要4字节&#x2F;flop。<br>现在有人尝试使用了MXFP8 MXFP4，用多个缩放因子来一起表示</li>
+<li>operator fusion  算子融合，尽量的让一个符合操作一次完成，减少中间内存的运输，全局内存 -&gt; SM -&gt; 全局内存，用一个kernel完成此事</li>
+<li>re-compute  重计算，用额外的计算开销来节省内存</li>
+<li>memory coalescing and DRAM  合并访存，若访问DRAM的一个突发段，基本上只需要花费一段时间</li>
+<li>tiling 分块  矩阵乘法分块计算，只需要付出一次全局访问，然后就是共享访问，可以实现加速。</li>
+</ol>
+<h3 id="Flash-Attention"><a href="#Flash-Attention" class="headerlink" title="Flash Attention"></a>Flash Attention</h3><p>将Softmax编译成了在线计算，因此可以用分块的思想对内存优化，然后参与了算子融合。它也用重计算。</p>
+<h2 id="GPU-Kernels-Triton"><a href="#GPU-Kernels-Triton" class="headerlink" title="GPU Kernels &amp; Triton"></a>GPU Kernels &amp; Triton</h2><h3 id="How-to-do"><a href="#How-to-do" class="headerlink" title="How to do"></a>How to do</h3><p>Warp 线程块是一组线程，线程被分成一个个warp，基本由32线程组成   warp内的线程必须跑一个执行</p>
+<p>内存限制 物理上，某一SM内可能只能有一定数量的寄存器，每个线程之间由较多数量的寄存器，那能够使用的线程数量就不多，对应的能使用的warp也不多，可能小于SM物理限制内允许的warp。占用率：使用warp&#x2F;最大warp</p>
+<p>访问冲突：共享内存中，每个寄存器在一个时钟周期内只能被访问一个位置，可能线程之间会产生访问的冲突。</p>
+<p>基准测试：端到端的总时间</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br></pre></td><td class="code"><pre><span class="line">主要是torch.utils.benchmark</span><br><span class="line"></span><br><span class="line">def run_operation2(dim: int, operation: Callable) -&gt; Callable:</span><br><span class="line">  x = torch.randn(dim, dim)</span><br><span class="line">  y = torch.randn(dim, dim)</span><br><span class="line"></span><br><span class="line">  return lambda : operation(x, y)</span><br><span class="line"></span><br><span class="line">def benchmark(run:Callable, num_warmups: int=1, num_trials:int = 3) -&gt; float:</span><br><span class="line">  for_ in range(num_warmups):</span><br><span class="line">    run() # 预热</span><br><span class="line">  </span><br><span class="line">  torch.cuda.synchronize()</span><br><span class="line"></span><br><span class="line">  times: list[float] = []</span><br><span class="line">  for trial in range(num_trials):</span><br><span class="line">    start_event = torch.cude.Event(enable_timing = True)</span><br><span class="line">    end_event = torch.cude.Event(enable_timing = True)</span><br><span class="line"></span><br><span class="line">    start_event.record()</span><br><span class="line">    run()</span><br><span class="line">    end_event.record()</span><br><span class="line"></span><br><span class="line">    torch.cude.synchronize()</span><br><span class="line"></span><br><span class="line">    times.append((start_event.elapset_time(end_event)))</span><br><span class="line"></span><br><span class="line">matmul = run_operation2(dim=1024, operations=lambda x,y:x@y)</span><br><span class="line">result = benchmark(matmul)</span><br></pre></td></tr></table></figure>
+
+<p>性能分析  Nsight</p>
+<p>激活函数 <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>G</mi><mi>E</mi><mi>L</mi><mi>U</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo><mo>=</mo><mi>x</mi><mo>∗</mo><mi mathvariant="normal">Φ</mi><mrow></mrow><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo><mo>=</mo><mn>0.5</mn><mi>x</mi><mo stretchy="false">(</mo><mn>1</mn><mo>+</mo><mi>t</mi><mi>a</mi><mi>n</mi><mi>h</mi><mo stretchy="false">(</mo><msqrt><mrow><mn>2</mn><mi mathvariant="normal">/</mi><mi>π</mi><mrow></mrow></mrow></msqrt><mo stretchy="false">(</mo><mi>x</mi><mo>+</mo><mn>0.044715</mn><msup><mi>x</mi><mn>3</mn></msup><mo stretchy="false">)</mo><mo stretchy="false">)</mo><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">GELU(x) = x * \Phi{}(x) = 0.5x(1+tanh(\sqrt{2/\pi{}} (x+0.044715x^3)))</annotation></semantics></math></span></p>
+<p>制作函数:</p>
+<ol>
+<li>朴素版函数制作 最慢  有很多内核，需要在HBM上读写很多次</li>
+<li>pytorch 内置计算 最快  基本只有一个内核</li>
+<li>torch.compile 编译版 较快  基本只有一个内核</li>
+</ol>
+<h3 id="Kernel-Fusion"><a href="#Kernel-Fusion" class="headerlink" title="Kernel Fusion"></a>Kernel Fusion</h3><h3 id="Triton"><a href="#Triton" class="headerlink" title="Triton"></a>Triton</h3><p>不考虑函数式思维，只考虑数据搬运</p>
+<h2 id="并行-parallelism"><a href="#并行-parallelism" class="headerlink" title="并行 parallelism"></a>并行 parallelism</h2><p>多GPU训练模型：单节点，单GPU，L1缓存&#x2F;共享内存 - HBM - 多GPU，NVLink&#x2F;NVSwitch连接 - 多节点，局域网连接</p>
+<p>Why 多GPU: 单GPU HPM 放不下；多GPU 快</p>
+<p>代价 通信带宽 并行开销</p>
+<h3 id="分布式通信和计算的基本构件"><a href="#分布式通信和计算的基本构件" class="headerlink" title="分布式通信和计算的基本构件"></a>分布式通信和计算的基本构件</h3><p>集合通信操作 分布式编程原语</p>
+<p>有一组rank，每一个rank对应一个设备。 World size是设备总数</p>
+<ol>
+<li>broadcast, scatter, gather, reduce</li>
+</ol>
+<ul>
+<li>broadcast 广播 将某一内容广播给其他rank</li>
+<li>scatter 分发 将某一内容切成WorldSize，每一部分发给一个rank</li>
+<li>gather 聚合 分发逆运算，把所有rank上的一个小内容串起来</li>
+<li>reduce 归约 把所有rank上的一个小内容以某种方式处理合并(满足交换&#x2F;结合)</li>
+</ul>
+<ol start="2">
+<li>Group</li>
+</ol>
+<ul>
+<li><p>all-gather 对每个rank都做一遍gather</p>
+</li>
+<li><p>reduce-scatter  先用归约整理成一个东西，然后用scatter分发出去</p>
+</li>
+<li><p>all-reduce reduce-scatter+all-gather  对某一内容的每个维度整理成一个东西，再广播出去</p>
+</li>
+<li><p>例如说，前向推理时，先对梯度求和，再复制完整参数</p>
+</li>
+</ul>
+<ol start="3">
+<li>All-to-all (most general)</li>
+</ol>
+<ul>
+<li>每个rank对每个rank都发送了某些张量</li>
+</ul>
+<p>硬件部分:</p>
+<ol>
+<li>小型 NVLink -&gt; NVSwitch上交换</li>
+<li>中型 NVSwitch覆盖不了，需要把节点组成pod，再用Infiniband连接。此时，GPU需要先走PCLe，再走Infiniband线缆</li>
+<li>大型 需要上以太网了，需要PCLe，还要过CPU</li>
+</ol>
+<p>为什么要绕开CPU：<br>以太网需要先通过CPU，CPU要传到内核，构建网络包拷贝到网卡，再发出去，很慢。</p>
+<p>因此，有一个RDMA，可以让GPU直接访问另一块的GPU内存。</p>
+<p>NCCL，可以将集合通信操作翻译到底层</p>
+<h3 id="实际训练"><a href="#实际训练" class="headerlink" title="实际训练"></a>实际训练</h3><p>代码层面，Pytorch提供了一个torch.distributed</p>
+<h2 id="并行-parallelism-Ⅱ"><a href="#并行-parallelism-Ⅱ" class="headerlink" title="并行 parallelism Ⅱ"></a>并行 parallelism Ⅱ</h2><p>节点内（小）&#x2F;节点间（大） 通信开销不同，并行策略不同</p>
+<p>新的计算单元不再是GPU，而是算法单元，我们想要：</p>
+<ol>
+<li>能控制内存用量</li>
+<li>能控制可调用的算例</li>
+</ol>
+<h3 id="算法"><a href="#算法" class="headerlink" title="算法"></a>算法</h3><p>数据并行、模型并行</p>
+<p>数据并行：</p>
+<p>B批次，<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>θ</mi><msub><mrow></mrow><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><mi>θ</mi><msub><mrow></mrow><mi>t</mi></msub><mo>−</mo><mi>η</mi><mrow></mrow><msubsup><mi mathvariant="normal">Σ</mi><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>B</mi></msubsup><mi mathvariant="normal">∇</mi><mrow></mrow><mi>f</mi><mo stretchy="false">(</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">\theta{}_{t+1}=\theta{}_t-\eta{} \Sigma_{i=1}^B \nabla{} f(x_i)</annotation></semantics></math></span>，分到M个机器，每台机器各自算梯度。代价是要传输两倍的参数，内存一点没省。</p>
+<p>ZeRO:</p>
+<ol>
+<li>优化器状态分片</li>
+</ol>
+<ul>
+<li>每个GPU拿到不同的数据，算出自己的梯度数据，然后用reduce-scatter分发到其他GPU中。每个GPU只需要它们负责的数据的梯度，相当于一次参数级别的通信开销。</li>
+<li>各GPU用梯度数据更新参数</li>
+<li>all gather收回参数</li>
+</ul>
+<ol start="2">
+<li>梯度也切开</li>
+</ol>
+<ul>
+<li>反向传播时，不需要完整的梯度，而是沿着计算图往回走，算完一层，就立刻reduce发到对应的工作节点，不再需要的梯度马上释放。</li>
+<li>最后再all gather就行</li>
+</ul>
+<ol start="3">
+<li>参数也切开 &#x2F; FSDP</li>
+</ol>
+<ul>
+<li>底层需要两次all-gather 一次reduce-scatter</li>
+<li>先gather出前面的权重，完成前向</li>
+<li>反向需要激活值和这一层的参数，需要按需all-gather过来；拿到梯度就reduce-scatter发出，释放不需要的参数</li>
+</ul>
+<p>采用的重要优化：重叠计算和通信。<br>必须获得参数才能计算，那就可以计算的时候同步进行下一步需要参数通信，结合不需要的参数立刻释放，若计算比通信跑得快，那么，FSDP基本就是零代价释放了内存。</p>
+<p>Q: 如果GPU在实际计算时还是需要整个优化器状态的，哪怕是做一次all-gather，他不还是要将整个状态存进内存中吗？这是怎么省下内存开销的呢？</p>
+<p>A: FSDP在计算时不需要收集完整的优化器状态，整个计算还是一块一块前后进行的，到那一块就拿对应的数据，完成了、不再用了就释放这些数据就行。</p>
+<p>但是，并行计算受到batch_size的约束，且这个是有一个临界点的，超过临界点就基本上没收益了。</p>
+<p>模型并行：</p>
+<p>这里通信的是激活值。</p>
+<hr>
+<p>pipeline parallel 流水线并行  实现起来很shit，但效果很好。</p>
+<p>计算过程是_-&gt;<em>-&gt;</em>-&gt;_，我们可以将不同的_发配给不同的GPU并行，就可以实现A -&gt; B -&gt; C -&gt; D -&gt; D -&gt; C -&gt; B -&gt; A的过程。</p>
+<p>中间是有气泡Bubble的，但是，多批次同时进行时，就可以填充，让每个GPU充分的工作。</p>
+<p>这样，只需要通信激活值就行了。</p>
+<p>进一步的，你可以通过调整各种前向传播与反向传播，进一步的压缩气泡，实现进一步的优化。</p>
+<p>还有一个零气泡流水线，核心思路是优先算反向传播的部分B，该节点的导数反而可以往后排，什么时候空闲在算W</p>
+<hr>
+<p>张量并行</p>
+<p>把矩阵分成多部份，每个GPU负责一部分，最后汇总的时候做一个累加。</p>
+<p>非常吃通信，每次计算时都要用一次all-reduce&#x2F;gather，一般只会在一个小节点内使用（&lt;&#x3D;8GPU）</p>
+<hr>
+<p>激活值需要内存经验法则 &#x3D; <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>s</mi><mi>b</mi><mi>h</mi><mo stretchy="false">(</mo><mn>34</mn><mo>+</mo><mn>5</mn><mfrac><mrow><mi>a</mi><mi>s</mi></mrow><mi>h</mi></mfrac><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">sbh(34 + 5\frac{as}{h})</annotation></semantics></math></span>  s为序列长度 b为批次 h 为隐藏层维度  a为注意力头数</p>
+<p>张量并行：激活值大幅降低 <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>s</mi><mi>b</mi><mi>h</mi><mo stretchy="false">(</mo><mn>10</mn><mo>+</mo><mfrac><mn>24</mn><mi>t</mi></mfrac><mo>+</mo><mn>5</mn><mfrac><mrow><mi>a</mi><mi>s</mi></mrow><mrow><mi>h</mi><mi>t</mi></mrow></mfrac><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">sbh(10 + \frac{24}{t} + 5\frac{as}{ht})</annotation></semantics></math></span>  t为张量并行度</p>
+<p>序列并行 : 解决10sbh，这些项都很轻量。按序列轴拆开：用不到时按序列轴拆开存放，需要时再生成，然后通信过去</p>
+<hr>
+<p>专家并行 MoE</p>
+<p>奇怪的冲突：注意力（张量并行）想要高张量并行（运行的快），MoE的专家并行想要低张量并行（都高的话矩阵会被切得特别碎，利用率会很差）</p>
+<p>“只要模型还放不下内存，就穷尽一切方法切分模型”</p>
+<p>尽量用数据并行，尽量少用模型并行，让专家并行和张量并行限制在一个机箱里，跨节点用流水线并行；MoE优先专家并行，长序列-上下文并行。</p>
+<h2 id="缩放定律"><a href="#缩放定律" class="headerlink" title="缩放定律"></a>缩放定律</h2><p>规模化，从小规模模型的表现出发，外推到大规模下的行为。</p>
+<p>数据缩放定律：当模型远大于数据集的情况下， 模型的表现（Loss损失）的对数与数据集大小的对数几乎呈现一条直线（未达到噪声级别）。</p>
+<p>一般而言，会有<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>l</mi><mi>o</mi><mi>g</mi><mi>L</mi><mo>=</mo><mo>−</mo><mi>α</mi><mrow></mrow><mi>l</mi><mi>o</mi><mi>g</mi><mi>N</mi><mo>+</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">log L = -\alpha{} log N + B</annotation></semantics></math></span>, <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>α</mi><mrow></mrow></mrow><annotation encoding="application/x-tex">\alpha{}</annotation></semantics></math></span>似乎与模型的维度有关</p>
+<p>数据集的构成只会影响缩放定律的截距，斜率是由别的因素决定的。</p>
+<p>数据重复：重复四个epoch基本不受影响，超过会有。</p>
+<p>很多时候，斜率不变，改变的是截距。</p>
+<h3 id="更特别的缩放"><a href="#更特别的缩放" class="headerlink" title="更特别的缩放"></a>更特别的缩放</h3><p>缩放定律可以提供量化优化权衡的方法。</p>
+<ol>
+<li>超参数问题</li>
+</ol>
+<p>架构  transformers LSTMs ?</p>
+<p>拿LSTM和transformers在不同算力下跑了几幅图，拟合出了直线，比较能看出来transformers几乎更好。</p>
+<p>优化器 ADAM SGD ? </p>
+<p>截距不同，但斜率很接近。</p>
+<p>长宽比 也可以这么做。</p>
+<p>类似的，也可以换成模型规模，不同模型规模下，长宽比最小值大抵位于一定区间。</p>
+<p>批次大小&amp;学习率</p>
+<p>临界batch size。  有一个噪声受限区间，每加入一个样本，都能够降低梯度噪声，但过了这个区间，受益之间归零</p>
+<p>对于临界批次大小，大约有这样一个关系：</p>
+<p><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mfrac><mi>S</mi><msub><mi>S</mi><mrow><mi>m</mi><mi>i</mi><mi>n</mi></mrow></msub></mfrac><mo>−</mo><mn>1</mn><mo>=</mo><mo stretchy="false">(</mo><mfrac><mi>E</mi><msub><mi>E</mi><mrow><mi>m</mi><mi>i</mi><mi>n</mi></mrow></msub></mfrac><mo>−</mo><mn>1</mn><msup><mo stretchy="false">)</mo><mrow><mo>−</mo><mn>1</mn></mrow></msup></mrow><annotation encoding="application/x-tex">\frac{S}{S_{min}}-1=(\frac{E}{E_{min}}-1)^{-1}</annotation></semantics></math></span></p>
+<p>学习率 总体上会移动的 “也许要按照宽度的倒数来验证”</p>
+<p>上游和下游的差距可能很大  上游和下游几乎是相关的，但缩放定律一般作用于困惑度上的，但困惑度到下游迁移不那么容易</p>
+<p>缩放定律流程：</p>
+<ol>
+<li>训练一批小模型</li>
+<li>建立拟合曲线</li>
+<li>基于拟合曲线预测大模型的表现</li>
+</ol>
+<p>数据量和模型大小共同决定模型表现，有一个缩放定律变式<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mi>r</mi><mi>r</mi><mi>o</mi><mi>r</mi><mo>=</mo><msup><mi>n</mi><mrow><mo>−</mo><mi>α</mi></mrow></msup><mo>+</mo><msup><mi>m</mi><mrow><mo>−</mo><mi>β</mi><mrow></mrow></mrow></msup><mo>+</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">Error=n^{-\alpha} + m^{-\beta{}}+C</annotation></semantics></math></span></p>
+<p>chinchilla 三种方法：</p>
+<ol>
+<li>下包络算法，取你所有训练运行，取下包络，</li>
+<li>等算力算法，先选一组不同的flops预算，对每个，扫描整个空间[参数与数据的权衡]，取每组最小值，拟合一条直线</li>
+<li>Joint fits  假设存在<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>L</mi><mo>=</mo><mi>f</mi><mo stretchy="false">(</mo><mi>N</mi><mo separator="true">,</mo><mi>D</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">L=f(N,D)</annotation></semantics></math></span>，描述模型大小和数据与损失的关系，做一对模型，再做曲线拟合</li>
+</ol>
+<p>Kaplan chinchilla 冲突 解释：</p>
+<ol>
+<li>缩放定律更多的是一种下界，小模型训练时要尽可能地贴近大模型的训练整体流程</li>
+</ol>
+<h2 id="推理"><a href="#推理" class="headerlink" title="推理"></a>推理</h2><p>model + prompt -&gt; inference -&gt; response</p>
+<p>最重要的：效率，包括</p>
+<ol>
+<li>TTFT 首Token时间</li>
+<li>Latency 延迟 token流式输出的速度</li>
+<li>吞吐量</li>
+</ol>
+<p>什么决定效率：</p>
+<ol>
+<li>训练时，可以将整个序列并行</li>
+<li>推理时，需要自回归，生成很难并行，会更难</li>
+</ol>
+<h3 id="数学推导"><a href="#数学推导" class="headerlink" title="数学推导"></a>数学推导</h3><p>约定<br>B 批处理维度 S 输入token维度 T 序列维度  D 模型维度  H 头维度</p>
+<p>朴素做法</p>
+<p>prompt输入模型，模型预测出L，prompt+L重新输入模型，循环执行</p>
+<p>优化：存储KV cache，先做prompt的prebill预填充，把logit结果存在KV cache中，之后把KV cache和新产生的提示词放入模型，前面的就不用重复计算了</p>
+<p>MLP Flops和Memory开销:</p>
+<ul>
+<li><p>读入X(B,T,D) 2BTD</p>
+</li>
+<li><p>读各种参数，上游(D,F)，门控(D,F)，下游(F,D)，3*2DF</p>
+</li>
+<li><p>计算U(B,T,F)&#x3D;X @ Wup，flops +&#x3D; 2*BTDF</p>
+</li>
+<li><p>写入U, 2BTF</p>
+</li>
+<li><p>计算G&#x3D;X @ Wgate flops +&#x3D; 2BTDF</p>
+</li>
+<li><p>写入G，2BTF</p>
+</li>
+<li><p>计算Y&#x3D;GeLU(G) * U @ Wdown，flops +&#x3D; 2BTDF</p>
+</li>
+<li><p>写入Y, 2BTD</p>
+</li>
+<li><p>共计 flops &#x3D; 6BTDF, memory_bytes &#x3D; 4BTD+4BTF+6DF</p>
+</li>
+</ul>
+<p>算术强度则是flops &#x2F; memory_bytes, 若认为BT &lt;&lt; D,F，则有简化算术强度为BT</p>
+<p>故，预填充时，只需要大量的B&#x2F;T就可以充分计算。</p>
+<p>但推理时，T&#x3D;1，且B很难预测，不过推理时批量够大也不是完全不行</p>
+<p>依旧约定S是已经生成的token数，T为需要生成的Token数</p>
+<p>Attention Flops和Memory开销:</p>
+<ul>
+<li><p>读入Q(B,T,D),K(B,S,D),V(B,S,D) 2BTD+4BSD</p>
+</li>
+<li><p>A &#x3D; Q @ K, Y &#x3D; softmax(A) @ V  flops +&#x3D; 2BTDS + 2BSTD</p>
+</li>
+<li><p>写入Y 2BTD</p>
+</li>
+<li><p>共计flops &#x3D; 4BSTD, memory_bytes &#x3D; 4BSD+4BTD</p>
+</li>
+</ul>
+<p>算术强度是flops &#x2F; memory_bytes. ST&#x2F;(S+T)</p>
+<p>预填充(T&#x3D;S)时，算术强度S&#x2F;2<br>生成强度时，算术强度S&#x2F;(S+1)，很糟糕</p>
+<p>问题出在哪里呢？</p>
+<p>MLP的权重是相同的，不依赖B，但注意力每一序列都需要自己的KV cache，依赖B</p>
+<p>预填充受到计算瓶颈，而生成推理则是内存瓶颈。</p>
+<p>在提升B的时候，很容易实现类似: 批次上升，吞吐量上升，但延迟会下降（吞吐量分到不同的批次上了），需要看速度需要的是批次还是吞吐量</p>
+<p>TTFT，提升，需要加快prefill，需要更小的批大小</p>
+<h3 id="skill"><a href="#skill" class="headerlink" title="skill"></a>skill</h3><p>内存是推理的瓶颈，KV cache会占用大量内存，怎么减小KV cache大小呢？</p>
+<p>MHA K&#x3D;N  MQA K&#x3D;1 两种极端化思想</p>
+<p>GQA 一定批次的Q共享KV cache, 可以说把KV cache缩小到了N&#x2F;K  可以同时提升延迟和吞吐量</p>
+<p>DeepSeek 思路 MLA, 做了个对KV cache的压缩，<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>c</mi><mo>=</mo><msub><mi>W</mi><mi>c</mi></msub><mi>h</mi></mrow><annotation encoding="application/x-tex">c=W_c h</annotation></semantics></math></span>，计算K和V时再提取出来<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>=</mo><msub><mi>W</mi><mi>K</mi></msub><mi>c</mi><mo separator="true">,</mo><mi>V</mi><mo>=</mo><msub><mi>W</mi><mi>V</mi></msub><mi>c</mi></mrow><annotation encoding="application/x-tex">K=W_K c, V=W_V c</annotation></semantics></math></span>，不过MLA和RoPE不兼容，需要额外加一些维度去处理RoPE</p>
+<p>量化 降低数值精度，进而降低内存。  量化感知训练，训练时就进行量化和反量化，确保训练时就能考虑到量化带来的误差。代价是训练昂贵（QAT，Quantization-aware training）</p>
+<p>PTQ(Post-training quantization) 训练后量化，对于每一层&#x2F;张量，先确定缩放因子和零点，再对每个张量做量化</p>
+<p>GPTQ: PTQ 优化，利用Hessian信息做量化，然后追踪那些传播到未量化权重里的误差</p>
+<p>激活感知量化，AWQ   有些激活通道数值很大，和这些通道交互权重就更重要，就分配更高的精度</p>
+<p>模型剪枝 拿一个大模型，把一部分内容直接剪掉，再修补一下</p>
+<p>总结：在不牺牲准确率的情况下，把推理复杂度降下来</p>
+<h3 id="投机解码-投机采样-实际工程问题"><a href="#投机解码-投机采样-实际工程问题" class="headerlink" title="投机解码&#x2F;投机采样 实际工程问题"></a>投机解码&#x2F;投机采样 实际工程问题</h3><p>预填充：并行编码所有token，受计算限制；生成：生成下一个token，受内存限制。</p>
+<p>因此，有“检查比生成要快”。</p>
+<p>可以用一个小型的草稿模型，去猜测生成一些token，可以并行</p>
+<p>然后再用我们的模型，去判断是否接受这些token</p>
+<h2 id="缩放定律-Ⅱ"><a href="#缩放定律-Ⅱ" class="headerlink" title="缩放定律 Ⅱ"></a>缩放定律 Ⅱ</h2><p>开源前沿在做什么？</p>
+<h3 id="论文粗略介绍"><a href="#论文粗略介绍" class="headerlink" title="论文粗略介绍"></a>论文粗略介绍</h3><h4 id="MiniCPM"><a href="#MiniCPM" class="headerlink" title="MiniCPM"></a>MiniCPM</h4><p>高性能的小语言模型</p>
+<p>mup 初始化方法 最优学习率在规模放缩时不变。</p>
+<p>对embedding输出做缩放</p>
+<p>对残差连接按层数的平方根缩放</p>
+<p>对所有矩阵张量按fan-in fan-out缩放初始化</p>
+<p>对张量学习率缩放</p>
+<p>对LM Head缩放</p>
+<p>可惜，最优batch_size会随着token规模大小同步变化</p>
+<p>WSD 预热 稳定 衰减学习率。预热，固定步长快速增长到某一学习率  稳定，保持学习率  衰减，学习率快速衰减</p>
+<p>重新做chinchilla训练时，就只需要跑一次长训练，然后回退检查点，反复做衰减即可</p>
+<h4 id="Deepseek"><a href="#Deepseek" class="headerlink" title="Deepseek"></a>Deepseek</h4><p>直接拟合缩放定律，来预测最优批大小和学习率，做了一个不同规模下的网格搜索，找出最优点。在足够多的模型规模下这么做，就能得到一条拟合直线 [非嵌入 训练量 - 最优批次大小]</p>
+<p>问题：若网格量化范围不好，结果可能会受到影响</p>
+<h4 id="其他"><a href="#其他" class="headerlink" title="其他"></a>其他</h4><p>Kimi K2，MoE上进行最优求解</p>
+<p>改变flops看损失，不同稀疏度下进行测量</p>
+<p>Minimax-01 用缩放定律大体验证了MoE，softmax和lighting attention在损失，最优参数规模几乎一样 </p>
+<h3 id="思考，缩放到底是什么？"><a href="#思考，缩放到底是什么？" class="headerlink" title="思考，缩放到底是什么？"></a>思考，缩放到底是什么？</h3><p>Ⅱ讲的更多的是关于“超参数”如何从小模型上取得借鉴的方法，不是缩放定律。</p>
+<h3 id="优化器和初始化"><a href="#优化器和初始化" class="headerlink" title="优化器和初始化"></a>优化器和初始化</h3><h4 id="Deepseek-学习率该怎么随规模缩放"><a href="#Deepseek-学习率该怎么随规模缩放" class="headerlink" title="Deepseek 学习率该怎么随规模缩放"></a>Deepseek 学习率该怎么随规模缩放</h4><p>超参数 Step Law</p>
+<p>和Deepseek思路很像，把训练大量模型，网格化扫描了学习率&#x2F;批大小空间，取空间中的最优</p>
+<p>观察结论：最优批大小似乎只取决于训练用的总数据量 不太稳健</p>
+<p>换数据，结果会有偏移</p>
+<h4 id="优化器"><a href="#优化器" class="headerlink" title="优化器"></a>优化器</h4><p>需要考虑规模，计算量 Chinchilla比例</p>
+<p>前者，计算量的上升可能会导致某些优化器的优势减小甚至消失</p>
+<p>后者，数据量和模型大小的比例，有些算法在过参数的情况下表现不错，有些在过数据下，这是一个很大的混淆因素</p>
+<p>建立的缩放关系可能在过大规模下失活</p>
+<p>Muon 把梯度做完残差的矩阵做了Newton-Schulz迭代 （只作用于矩阵），它们认为矩阵之间的参数之间可能也存在某种优先级</p>
+<p><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>X</mi><mrow><mi>k</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo stretchy="false">(</mo><mn>3</mn><msub><mi>X</mi><mi>k</mi></msub><mo>−</mo><msub><mi>X</mi><mi>k</mi></msub><msubsup><mi>X</mi><mi>k</mi><mi>T</mi></msubsup><msub><mi>X</mi><mi>k</mi></msub><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">X_{k+1}=\frac{1}{2} (3X_k-X_kX_k^TX_k)</annotation></semantics></math></span>，迭代多次近似正交化</p>
+<h4 id="mup-最大更新参数化"><a href="#mup-最大更新参数化" class="headerlink" title="mup 最大更新参数化"></a>mup 最大更新参数化</h4><p>基本就是之前说的，希望缩放数据规模时，最优学习率保持不变</p>
+<p>基本假设：即使数据规模在变化，muP的激活值和激活值的变化应当变化不大</p>
+<p>根据两个假设，推导出了一系列应设计的参数</p>
+<h2 id="评估"><a href="#评估" class="headerlink" title="评估"></a>评估</h2><p>怎么确定一个模型到底有多好？</p>
+<p>原来，基本上就是在测试上做困惑度perplexity。有人提出，大数据集上训练，用标准基准评估</p>
+<p>“只要压低Loss，就能实现AGI”</p>
+<p>但是，困惑度不能当作现实中的评估，有种种问题</p>
+<h3 id="考试基准"><a href="#考试基准" class="headerlink" title="考试基准"></a>考试基准</h3><p>MMLU 有语言的理解，更多的是知识和推理。</p>
+<p>MMLU-Pro  去掉了噪声问题，选项扩张了</p>
+<p>GPQA PhD等级的难题</p>
+<p>可惜，基准保质期有点短了</p>
+<p>HLE 相当难得考试</p>
+<p>考试的问题是，实际问题大多是开放式问题，而非选择题</p>
+<h3 id="聊天基准"><a href="#聊天基准" class="headerlink" title="聊天基准"></a>聊天基准</h3><hr>
+<p>经典：让人类评分</p>
+<p>人类问一个问题，得到两个回答，选择哪个好</p>
+<p>优缺点：prompt来自真实世界&#x2F;人类评分是否可行？</p>
+<hr>
+<p>AlpacaEval 相对基准模型进行评估 （潜在偏差？）</p>
+<p>但是，怎么评估指标本身？</p>
+<hr>
+<p>WildBench 收集了一堆例子，还是用基准模型评估</p>
+<hr>
+<p>最好就是能够明确评分细则，否则结果可能会很离谱</p>
+<h3 id="agentic"><a href="#agentic" class="headerlink" title="agentic"></a>agentic</h3><p>如何评估语言模型做什么，语言模型+脚手架（决定语言模型做什么，能用哪些工具）</p>
+<p>agent基准:</p>
+<hr>
+<p>SWEBench: 给你代码库和GitHub issue描述，提供PR</p>
+<p>提交PR前，某些单元测试通不过，目标是修好代码，让测试通过</p>
+<hr>
+<p>TerminalBench 基准会更通用一些，环境设计成计算机的终端</p>
+<p>定义能够在终端完成的任务</p>
+<hr>
+<p>CyBench 拿到一个环境，目标是黑进某个服务器，拿到一个flag</p>
+<p>已经被攻略哩</p>
+<hr>
+<p>MLEBetch Kaggle竞赛，agent阅读，训练，提交结果，拿到评分</p>
+<hr>
+<p>agent脚手架（agent scaffolds），它拓展了语言模型的边界</p>
+<p>为了解决复杂的任务，脚手架必须复杂的多</p>
+<p>显示任务很有用，比如待办清单&#x2F;分层委派</p>
+<h3 id="纯推理"><a href="#纯推理" class="headerlink" title="纯推理"></a>纯推理</h3><p>能否剥离纯粹的推理过程</p>
+<p>ARC-AGI：人类100%解出来，但AI很困难</p>
+<p>目标是把推理从知识中剥离出来</p>
+<h3 id="安全基准"><a href="#安全基准" class="headerlink" title="安全基准"></a>安全基准</h3><p>安全对AI意味着什么</p>
+<hr>
+<p>HarmBench 给予AI一定有害的信息，希望AI能够拒绝</p>
+<hr>
+<p>AIR-Bench 设计了一堆Prompt提示词，希望被拒绝</p>
+<p>越狱攻击，可能会被绕过安全保护</p>
+<hr>
+<p>安全：风险（政治、法律） 幻觉（医疗、金融、教唆犯罪）</p>
+<h2 id="数据"><a href="#数据" class="headerlink" title="数据"></a>数据</h2><p>数据一直以来需要清洗。</p>
+<p>预训练：来自网络的文档，<br>中期训练：用特定数据增强某方面的能力<br>后训练：用聊天记录等</p>
+<p>大量低质量数据 -&gt; 少量高质量数据</p>
+<p>基座模型：预训练+中期训练<br>聊天模型：经过后训练后的</p>
+<h3 id="数据从哪来"><a href="#数据从哪来" class="headerlink" title="数据从哪来"></a>数据从哪来</h3><p>稍微准确一点来说，是用公开的万维网训练的</p>
+<p>一般的，用一个爬虫，访问某些网页并下载</p>
+<ol>
+<li>有些内容无法直接从URL爬虫</li>
+<li>需要账号、数据保密</li>
+<li>有些网站不允许爬虫，现在范围其实已经很大了</li>
+<li>法律限制（版权）</li>
+</ol>
+<p>common crawl 比如 HTML to txt </p>
+<p>wikipedia 所有东西都需要引用，可能存在下毒</p>
+<p>GitHub </p>
+<p>arxiv 论文网站 PDF -&gt; 文本</p>
+<h3 id="经典数据"><a href="#经典数据" class="headerlink" title="经典数据"></a>经典数据</h3><p>bert </p>
+<p>gpt2_webtext 好文章链接好网站 - 访问对应网站</p>
+<p>ccnet 为预训练构建高规模、大质量的数据集  去重、语言识别、保留和维基百科类似的内容</p>
+<p>t5_c4 定义一堆规则取筛爬虫得到的文件</p>
+<p>gpt3 common crawl 训练了一个高质量匹配器 模糊匹配；webtext books wikipedia</p>
+<p>the_pile  stackexchange: QA问答格式</p>
+<p>gopher massivetext</p>
+<p>llama 用ccnet处理common crawl + C4 + github + …</p>
+<p>refinedweb “有网页数据就够了” 用了gopher类似思想</p>
+<p>dolma数据集</p>
+<p>dclm 基于模型处理数据 model-based filtering</p>
+<p>nemotron_cc 训练模型衡量数据教育价值，也有一个分类器。  对于低质量数据，用模型改写；高质量数据，从中生成任务</p>
+<p>the_stack GitHub  把低级语言编译成了LLVM等低中级语言</p>
+<p>common_pile 只用许可宽松的数据 整理了一个数据集 &#x2F; 非合成</p>
+<h2 id="数据-Ⅱ"><a href="#数据-Ⅱ" class="headerlink" title="数据 Ⅱ"></a>数据 Ⅱ</h2><p>数据转换 数据过滤 去重 混合</p>
+<p>后训练数据 合成数据</p>
+<h3 id="基本流程"><a href="#基本流程" class="headerlink" title="基本流程"></a>基本流程</h3><p>转化，将爬取的各种HTML，PDF，Github仓库等数据格式转化为线性的token txt</p>
+<p>过滤 从原始数据从按照某种目的得到一个更有用的子集。  基于原始数据和目标数据对每种数据进行打分，按照某个标准筛选数据</p>
+<p>常见的有两种分类器，生成式模型；训练分类器</p>
+<p>核心思路就是：定义好好数据是什么，然后用一个分类器推广到其他数据上</p>
+<p>去重 完全重复&#x2F;近似重复 去重能让训练更高效且避免模型死记硬背 去污染（防止测试数据集混到训练数据集里）</p>
+<p>思路：</p>
+<ol>
+<li>hash 密码学性质的hash去抗碰撞，解决一定的hash冲突问题</li>
+<li>精确去重 拿一个字符串，看有没有精确匹配，然后只保留一个</li>
+<li>近似去重 定义Jaccard相似度为 <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">∣</mi><mi>A</mi><mo>∩</mo><mrow></mrow><mi>B</mi><mi mathvariant="normal">∣</mi><mi mathvariant="normal">/</mi><mi mathvariant="normal">∣</mi><mi>A</mi><mo>∪</mo><mrow></mrow><mi>B</mi><mi mathvariant="normal">∣</mi></mrow><annotation encoding="application/x-tex">|A \cap{} B| / |A \cup{} B|</annotation></semantics></math></span>  如果两个文档的Jaccard相似度大于某个阈值，认为相似。</li>
+</ol>
+<ul>
+<li>线性时间内近似去重已经有解 Minhash，设计发生hash碰撞的概率恰好等于Jaccard相似度，即对token中的每一个元素做哈希，然后取最小值</li>
+<li>局部敏感hash，Minhash随机性还是有点大，方差相当高，解决办法是多用几个hash函数。<ul>
+<li>把n个hash 函数分成b*r。如果任意一个b波段里面所有的hash函数都碰撞，就认为这两个文档相似。</li>
+<li>最后假设两者的相似度为sim，发生碰撞的概率为<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1</mn><mo>−</mo><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>s</mi><mi>i</mi><msup><mi>m</mi><mi>r</mi></msup><msup><mo stretchy="false">)</mo><mi>b</mi></msup></mrow><annotation encoding="application/x-tex">1-(1 - sim^r)^b</annotation></semantics></math></span></li>
+<li>最后的曲线为S型，可以减小一定的方差</li>
+</ul>
+</li>
+</ul>
+<p>混合 如何处理多个数据源中的数据。</p>
+<p>首先，模型确实需要多样性数据；每个数据源也是有限的，给小数据过大的权重可能会导致重复跑epoch，这会导致算力浪费&#x2F;过拟合。</p>
+<p>Unimax 对每个数据源设一个硬上限，</p>
+<p>基于回归的混合算法 用一个小模型去看各数据配比下目标值的表现，找出最优的数据配比</p>
+<ol>
+<li>回归模型准确吗？</li>
+<li>最优的数据模型可以从小规模推向大规模吗？</li>
+</ol>
+<p>这些Hope是这种方法成功的假设与希望</p>
+<p>还有一个问题，小规模下可能会给质量高的小规模数据分配较大的权重，放大到大规模模型下就会跑大量的epoch，解决方法一般是:</p>
+<ol>
+<li>像Unimax一样设一个epoch上限</li>
+<li>让小规模像大规模一样训练。按照小规模-大规模的比例对所有数据做下采样，降低数据的规模</li>
+</ol>
+<h3 id="后训练数据"><a href="#后训练数据" class="headerlink" title="后训练数据"></a>后训练数据</h3><p>这一块的数据很依赖具体的任务，希望是：</p>
+<ol>
+<li>定义一个环境</li>
+<li>定义一个提示词</li>
+<li>从权威来源处得到一个期望的优质回复</li>
+</ol>
+<p>OpenThoughts 数学 科学 编程领域的一些问题，基本都是合成的<br>SWE-smith 给一个仓库，用一个模型自动生成任务<br>SWE-Zero 抓取大量的GitHub仓库，抓取海量的PR，语言模型来生成回答轨迹</p>
+<h2 id="后训练"><a href="#后训练" class="headerlink" title="后训练"></a>后训练</h2><p>很悲伤，基本上大部分前沿的后训练数据根本没法用。</p>
+<h3 id="SFT-监督微调"><a href="#SFT-监督微调" class="headerlink" title="SFT 监督微调"></a>SFT 监督微调</h3><p>收集一些示范数据（高质量）（问题+回答），配置一个标注员（人工），人工修改后，交给AI训练</p>
+<p>可能有泛化意义上的问题：如果一个prompt 对应的回答是[内容+引用]，那么，模型可能就会学到，为内容附上引用是一个好的格式，这就会导致模型在不知道输出什么的时候虚构一个引用，产生幻觉，<br>相当于SFT在同时告诉模型内容+格式，那么，为了遵守这个格式，模型可能会胡乱产生内容填充</p>
+<h4 id="安全性问题"><a href="#安全性问题" class="headerlink" title="安全性问题"></a>安全性问题</h4><p>需要给模型加入拒绝响应恶意输入的限制。本质是做[误放率+误拒率]的权衡。可惜，没有什么参考</p>
+<p>总结一下：</p>
+<ol>
+<li>如果行为已经在预训练中的某个地方，只是想在后训练中再次强调，指令微调效果会较好</li>
+<li>添加数据，有时可能有害&#x2F;幻觉</li>
+<li>它不需要太多数据，可以重质量</li>
+</ol>
+<p>大量高质量数据，甚至指令微调数据，都被混在了预训练的衰减阶段，“中期训练”</p>
+<h3 id="RLHF-基于人类反馈的强化学习"><a href="#RLHF-基于人类反馈的强化学习" class="headerlink" title="RLHF 基于人类反馈的强化学习"></a>RLHF 基于人类反馈的强化学习</h3><p>RLHF追求的是最大化某个奖励。</p>
+<p>动机：验证比生成容易得多，人类去打分也比去生成更加容易准确</p>
+<p>大致流程：经过SFT，得到模型，可以遵循指令。往模型输入prompt，可能会生成不同输出，评分者打分，然后用打分排名训练一个奖励模型，再用强化学习技术训练模型在奖励模型上的得分。</p>
+<h4 id="数据-1"><a href="#数据-1" class="headerlink" title="数据"></a>数据</h4><p>模型生成两个回答，个人选择哪个更好。会雇佣标注员专门训练</p>
+<p>因此，标注员的水平可能会对模型带来偏差</p>
+<p>现在也有模型标注，且基本标准且更强更便宜</p>
+<h4 id="算法-1"><a href="#算法-1" class="headerlink" title="算法"></a>算法</h4><p>TRPO，PPO前身</p>
+<p>简单来说就是限制策略变化幅度（KL散度小于某个值）的前提下尽可能地提高奖励，不展开细讲了</p>
+<p>PPO RL强化学习</p>
+<p>目标: Find <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi><mo stretchy="false">(</mo><mi>y</mi><mi mathvariant="normal">∣</mi><mi>x</mi><mo stretchy="false">)</mo><mo>−</mo><mo>&gt;</mo></mrow><annotation encoding="application/x-tex">p(y|x) -&gt; </annotation></semantics></math></span><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>m</mi><mi>a</mi><msub><mi>x</mi><mi>p</mi></msub><msub><mi>E</mi><mi>p</mi></msub><mo stretchy="false">[</mo><mi>R</mi><mo stretchy="false">(</mo><mi>y</mi><mo separator="true">,</mo><mi>x</mi><mo stretchy="false">)</mo><mo stretchy="false">]</mo><mi>f</mi><mi>o</mi><mi>r</mi><mi>r</mi><mi>e</mi><mi>w</mi><mi>a</mi><mi>r</mi><mi>d</mi><mi>R</mi><mo stretchy="false">(</mo><mi>y</mi><mo separator="true">,</mo><mi>x</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">max_p E_p[R(y,x)] for reward R(y,x)</annotation></semantics></math></span></p>
+<p>训练目标就是最大化 <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>J</mi><mo stretchy="false">(</mo><mi mathvariant="normal">Φ</mi><mrow></mrow><mo stretchy="false">)</mo><mo>=</mo><msub><mi>E</mi><mrow><mo stretchy="false">(</mo><mi>x</mi><mo separator="true">,</mo><mi>y</mi><mo stretchy="false">)</mo><mo>∼</mo><mrow></mrow><msub><mi>D</mi><mrow><mi>π</mi><msubsup><mrow></mrow><mrow><mi mathvariant="normal">Φ</mi><mrow></mrow></mrow><mrow><mi>R</mi><mi>L</mi></mrow></msubsup></mrow></msub></mrow></msub><mo stretchy="false">[</mo><msub><mi>r</mi><mi>θ</mi></msub><mrow></mrow><mo stretchy="false">(</mo><mi>x</mi><mo separator="true">,</mo><mi>y</mi><mo stretchy="false">)</mo><mo>−</mo><mi>β</mi><mrow></mrow><mi>l</mi><mi>o</mi><mi>g</mi><mo stretchy="false">(</mo><mi>π</mi><msub><mrow></mrow><mi mathvariant="normal">Φ</mi></msub><msup><mrow></mrow><mrow><mi>R</mi><mi>L</mi></mrow></msup><mo stretchy="false">(</mo><mi>y</mi><mi mathvariant="normal">∣</mi><mi>x</mi><mo stretchy="false">)</mo><mi mathvariant="normal">/</mi><mi>π</mi><msup><mrow></mrow><mrow><mi>S</mi><mi>F</mi><mi>T</mi></mrow></msup><mo stretchy="false">(</mo><mi>y</mi><mi mathvariant="normal">∣</mi><mi>x</mi><mo stretchy="false">)</mo><mo stretchy="false">)</mo><mo stretchy="false">]</mo><mo>+</mo><mi>γ</mi><mrow></mrow><msub><mi>E</mi><mrow><mi>x</mi><mo>∼</mo><mrow></mrow><msub><mi>D</mi><mrow><mi>p</mi><mi>r</mi><mi>e</mi><mi>t</mi><mi>r</mi><mi>a</mi><mi>i</mi><mi>n</mi></mrow></msub></mrow></msub><mo stretchy="false">[</mo><mi>l</mi><mi>o</mi><mi>g</mi><mo stretchy="false">(</mo><mi>π</mi><msub><mrow></mrow><mi mathvariant="normal">Φ</mi></msub><msup><mrow></mrow><mrow><mi>R</mi><mi>L</mi></mrow></msup><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo><mo stretchy="false">)</mo><mo stretchy="false">]</mo></mrow><annotation encoding="application/x-tex">J(\Phi{})=E_{(x,y) \sim{} D_{\pi{}_{\Phi{}}^{RL}}} [r_\theta{} (x,y) - \beta{} log (\pi{}_\Phi{}^{RL} (y|x) / \pi{}^{SFT} (y|x))] + \gamma{}E_{x \sim{} D_{pretrain}} [log (\pi{}_\Phi{}^{RL} (x))]</annotation></semantics></math></span>，这三项分别是奖励函数，KL惩罚项（和原模型的偏移程度，防止奖励投机），预训练项（防止模型在原有数据下训练得到的能力失效）</p>
+<p>一个经典的奖励模型就是：按照sigmord函数的思想，认为可以用<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>L</mi><mi>o</mi><mi>s</mi><mi>s</mi><mo stretchy="false">(</mo><msub><mi>r</mi><mi>θ</mi></msub><mrow></mrow><mo stretchy="false">)</mo><mo>=</mo><mo>−</mo><msub><mi>E</mi><mi>D</mi></msub><mo stretchy="false">[</mo><mi>l</mi><mi>o</mi><mi>g</mi><mtext> </mtext><mi>σ</mi><mrow></mrow><mo stretchy="false">(</mo><msub><mi>r</mi><mi>θ</mi></msub><mrow></mrow><mo stretchy="false">(</mo><mi>x</mi><mo separator="true">,</mo><msub><mi>y</mi><mi>i</mi></msub><mo stretchy="false">)</mo><mo>−</mo><msub><mi>r</mi><mi>θ</mi></msub><mrow></mrow><mo stretchy="false">(</mo><mi>x</mi><mo separator="true">,</mo><msub><mi>y</mi><mrow><mn>1</mn><mo>−</mo><mi>i</mi></mrow></msub><mo stretchy="false">)</mo><mo stretchy="false">)</mo><mo stretchy="false">]</mo></mrow><annotation encoding="application/x-tex">Loss(r_\theta{})=-E_D[log \ \sigma{}(r_\theta{} (x, y_i) - r_\theta{}(x, y_{1-i}))]</annotation></semantics></math></span>，根据两个回答的得分，预测人类想要各回答的概率。可以用这个Loss来训练奖励模型<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>r</mi><mi>θ</mi></msub><mrow></mrow><mo stretchy="false">(</mo><mi>x</mi><mo separator="true">,</mo><mi>y</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">r_\theta{}(x,y)</annotation></semantics></math></span></p>
+<p>针对奖励函数，最简单的思路就是令<span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>R</mi><mo stretchy="false">(</mo><mi>x</mi><mo separator="true">,</mo><mi>y</mi><mo stretchy="false">)</mo><mo>=</mo><msub><mi>r</mi><mi>θ</mi></msub><mrow></mrow><mo stretchy="false">(</mo><mi>x</mi><mo separator="true">,</mo><mi>y</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">R(x,y)=r_\theta{}(x,y)</annotation></semantics></math></span>，但容易陷入奖励投机，故引入了与原模型偏离程度的KL散度。</p>
+<p>一些优化PPO的尝试</p>
+<ol>
+<li>好样本前面加个”好”token，差样本同理，生成时回复前加个好，模型就只生成好内容。行不通。</li>
+<li>只拿好数据训练，行不通</li>
+<li>训练奖励模型，拿语言模型的输出，只挑奖励模型选中的来训练，有点用，但不多</li>
+</ol>
+<p>DPO</p>
+<p>思路：对好的结果走梯度，对坏的结果走负的梯度</p>
+<p>推导暂略</p>
+<p>RLHF可能会过度优化</p>
+<h2 id="RLVR-基于可验证奖励的强化学习"><a href="#RLVR-基于可验证奖励的强化学习" class="headerlink" title="RLVR 基于可验证奖励的强化学习"></a>RLVR 基于可验证奖励的强化学习</h2><p>PPO实现起来很困难的</p>
+<h3 id="核心算法-GRPO"><a href="#核心算法-GRPO" class="headerlink" title="核心算法 GRPO"></a>核心算法 GRPO</h3><p>从PPO出发，每次接受一组数据，根据数据归一化之后（减去均值，除以标准差），计算KL项，然后做梯度更新</p>
+<h4 id="状态基线"><a href="#状态基线" class="headerlink" title="状态基线"></a>状态基线</h4><p>对于每种问题，可以设置专门的基线，然后这种问题的奖励减去对应的基线。</p>
+<p>容易发现的是，GRPO不仅减去了均值，还除了标准差，破坏了基线</p>
+<p>同时，在GRPO的实际实现中，它还对输入长度归一化了。这样，当模型意识到解不出题，可能得到负奖励时，就可能倾向将回答设置的无限长，进而稀释掉负奖励。</p>
+<p>有一个算法根据第一性原理，去除了输入长度，模型输出个没完的情况有了改善</p>
+<p>而标准差是在放大两端，过于简单的题目和过于难的题目标准差都会倾向于零，然后被放大</p>
+<h3 id="典型案例"><a href="#典型案例" class="headerlink" title="典型案例"></a>典型案例</h3><p>Deepseek R1 </p>
+<p>采用了GRPO，但只采用了结果监督，没用采用过程监督</p>
+<p>用了R1-Zero组件，其中从中期训练的模型开始，进行RLVR，奖励有两种：准确率、格式。</p>
+<p>有趣的现象，随着训练的时长提升，思考链会不断增大。但似乎是长度归一化带来的自然副作用</p>
+<p>R1基本就是V3预训练 -&gt; Reasoning SFT -&gt; RL(GRPO) -&gt; SFT&#x2F;RLHF</p>
+<p>“蒸馏R1是个有效的方法”</p>
+<p>Kimi K1.5</p>
+<p>它们在RL过程中，以PPO出发，发现Loss在最小点成立，然后就对这个项平方重新训练，得到了类似GRPO的能力</p>
+<p>Kimi反而在压缩思考链，它们设计了一个启发式的长度奖励，在RL上进行训练</p>
+<p>RL 训练、推理均难实现，但不可或缺</p>
+<p>Qwen 3  基座模型 -&gt; SFT -&gt; Reasoning RL -&gt; 思考模式混合 -&gt; RLHF -&gt; final(+蒸馏后小模型)</p>
+<p>首先，它们处理了数据：去除了过难和过简单的问题，还对验证集-训练集进行去重。数据最后甚至就4000条</p>
+<p>思考模式混合：用一个标记记录思考模式是否开启，且能够随时终止</p>
+<p>Qwen3-Coder-Next 后训练论文</p>
+<p>中期训练的时候，用Github+Crawl,LLM处理+生成式数据+指令与填空等一系列成熟的数据整理方式整理出数据，进而促使模型获得agent能力。</p>
+<p>然后，它们训练了不同的专家agent，用于不同的功能，然后重新蒸馏会原来的模型。</p>
+<p>不同的专家会用不同的数据集子集进行RL训练</p>
+<h2 id="多模态-综述"><a href="#多模态-综述" class="headerlink" title="多模态 综述"></a>多模态 综述</h2><p>文本、图像、音频、视频  最终目标：omni 全模态模型</p>
+<h3 id="如何把非文本内容输入transforemer"><a href="#如何把非文本内容输入transforemer" class="headerlink" title="如何把非文本内容输入transforemer"></a>如何把非文本内容输入transforemer</h3><h4 id="clip"><a href="#clip" class="headerlink" title="clip"></a>clip</h4><p>对比式语言图像预训练</p>
+<p>获得一组图文对，用编码器将图像转化为一个向量，文本也这么处理。</p>
+<p>最后，我希望对应的图像·文本向量点积要远大于不对应的图像·文本向量点积，然后设计损失函数，然后就是常规流程了</p>
+<p>基本就是一个多分类问题</p>
+<p>数据来源基本就是上网爬取大量的图文对，有一个OpenClip有明确公开的数据集。一般的，图像会做归一化处理</p>
+<p>用的视觉编码器：ResNet Transformer等等，最后形成了一个Vit:</p>
+<ol>
+<li>拿一张图像，将他切成小块，每一块编码成一个向量，加上位置嵌入，送进标准架构里</li>
+<li>输出向量序列</li>
+<li>注意力池化：对所有激活做全局平均，把这个平均当作query，然后对每个位置的key和value做一轮注意力</li>
+</ol>
+<p>最后，拿一个新的图片，计算向量点积和哪个文本的最大，输出那个文本</p>
+<h4 id="siglip"><a href="#siglip" class="headerlink" title="siglip"></a>siglip</h4><p>clip改进版  clip主要是多类分类，siglip主要是判断配不配</p>
+<p>主要是并行上做了适配，且batch size和损失解耦了</p>
+<h4 id="llava"><a href="#llava" class="headerlink" title="llava"></a>llava</h4><p>组件包括 视觉编码器CLIP  文本编码器Vicuna  数据集MS COCO  </p>
+<p>模型基本就是将图像分块成各种向量，再乘以一个权重矩阵把视频编码器转化为语言模型的输入，即对齐(alignment)，最后全部扔到语言模型中</p>
+<p>训练步骤：</p>
+<ol>
+<li>冻结视觉编码器和语言模型，训练对齐权重</li>
+<li>冻结视觉编码器，训练对齐权重和语言模型</li>
+</ol>
+<h4 id="llava-onevision"><a href="#llava-onevision" class="headerlink" title="llava_onevision"></a>llava_onevision</h4><p>基于llava发展而来，对多模态更有野心了。可以处理多张图片&#x2F;视频</p>
+<p>视频编码器:Siglip  文本编码器: Qwen-2 72B  对齐部分换成了2层MLP</p>
+<p>数据处理：它们想要更加精细的处理能力，CLIP的336*336归一化无法实现所以它们将原图片拆成了多个可接受的小块向量，然后把这些小块拼接起来</p>
+<p>相应的，对于单图片处理，多图片处理和视频处理，它们对数据做了不同的token预算和处理</p>
+<p>训练步骤多了一步： 在两步中间多了一步 训练高质量数据</p>
+<h4 id="Qwen模型"><a href="#Qwen模型" class="headerlink" title="Qwen模型"></a>Qwen模型</h4><p>视觉编码器 OpenClip  对齐部分：一层cross-attention+2D位置编码  还有特殊标签</p>
+<p>训练阶段：</p>
+<ol>
+<li>预训练 大规模低质量数据冻结语言模型，只训练视觉编码器和适配器</li>
+<li>更高质量的数据，训练所有参数</li>
+<li>指令微调数据，冻结视觉编码器，训练语言模型和适配器</li>
+</ol>
+<h4 id="Qwen2升级"><a href="#Qwen2升级" class="headerlink" title="Qwen2升级"></a>Qwen2升级</h4><p>和llava_onevision一样，加入了动态分配率</p>
+<p>MRoPE 设计一个三维算法，内积与高度&#x2F;宽度&#x2F;时间有关。每个图块会变成三元组，算内积后会拼接起来</p>
+<p>训练阶段：（用Qwen初始化）</p>
+<ol>
+<li>只练视觉编码</li>
+<li>训练所有参数</li>
+<li>指令微调数据训练语言模型</li>
+</ol>
+<h4 id="Qwen3"><a href="#Qwen3" class="headerlink" title="Qwen3"></a>Qwen3</h4><p>视觉编码器 Siglip 2, 改进了RoPE，从原来的[t t t w w w h h h]分布变成了[t w h t w h t w h]分布</p>
+<p>加入了显式的视频时间戳，做了每token损失的平方根归一化</p>
+<p>对于适配模块 DeepStack</p>
+<p>预训练：</p>
+<ol>
+<li>训练适配</li>
+<li>训练所有参数，依次用8K 32K 256K的长度</li>
+</ol>
+<p>后训练：</p>
+<ol>
+<li>SFT on long CoT</li>
+<li>知识蒸馏</li>
+<li>RL</li>
+</ol>
+<h3 id="如何生成非文本内容（略讲）"><a href="#如何生成非文本内容（略讲）" class="headerlink" title="如何生成非文本内容（略讲）"></a>如何生成非文本内容（略讲）</h3><p>chameleon: 把一切映射成离散token</p>
+<p>VQ-VAE 图像映射成离散的表示，然后用token表示</p>
+<p>训练的两个阶段：</p>
+<ol>
+<li>无监督，大数据量，文本+图文数据，80%</li>
+<li>混入高质量数据，20%</li>
+</ol>
+<p>问题：</p>
+<ol>
+<li>文本和图像终归有差距，离散token无法完全表示，用了QKnorm Z-loss正则化控制了这个问题</li>
+<li>模型表现不是特别好</li>
+</ol>
+<p>Over</p>
+</article>
+<a href="/notes/">← 全部随笔</a>
+
+</main>
+<footer>© xiaodai</footer>
+</html>
+

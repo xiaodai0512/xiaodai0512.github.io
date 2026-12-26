@@ -2,8 +2,12 @@ const katex = require('katex')
 hexo.extend.filter.register('before_post_render', data => {
   if (!data.math) return data
   data.inlineMath = []
-  data.content = data.content.replace(/\$([^$\n]+)\$/g, (_, tex) => {
-    const index = data.inlineMath.push(katex.renderToString(tex, {output: 'mathml'})) - 1
+  const formula = /^ *\$\$[ \t]*\r?\n([\s\S]*?)\r?\n *\$\$[ \t]*\r?$|\$([^$\n]+)\$/gm
+  data.content = data.content.replace(formula, (_, block, inline) => {
+    const html = katex.renderToString(block ?? inline, {
+      output: 'mathml', displayMode: block !== undefined
+    })
+    const index = data.inlineMath.push(html) - 1
     return 'XDINLINEFORMULA' + index + 'END'
   })
   return data
